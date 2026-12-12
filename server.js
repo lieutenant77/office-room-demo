@@ -66,9 +66,7 @@ function askBrain(agent, playerName, history, message) {
       'Content-Type': 'application/json',
       'Authorization': AUTH_SCHEME + ' ' + API_KEY
     };
-    if (OPENAI_PROJECT) {
-      headers['OpenAI-Project'] = OPENAI_PROJECT;
-    }
+    if (OPENAI_PROJECT) headers['OpenAI-Project'] = OPENAI_PROJECT;
 
     return fetch(OPENAI_URL, {
       method: 'POST',
@@ -108,8 +106,8 @@ class OfficeRoom extends Room {
 
   onCreate() {
     this.players = {};
-    this.greeted = {};          // агент -> sessionId -> время последнего приветствия
-    this.generalCooldown = {};  // агент|sessionId -> время последнего ответа в общем чате
+    this.greeted = {};      // приветствия: agentId -> sessionId -> время
+    this.chatCooldown = {}; // общий чат: agentId -> sessionId -> время
 
     this.onMessage('move', (client, data) => {
       const p = this.players[client.sessionId];
@@ -139,40 +137,42 @@ class OfficeRoom extends Room {
       }
     });
 
+    // Общий чат: видят все, ближайший агент в радиусе 6 может ответить всем
     this.onMessage('chat', (client, data) => {
       const p = this.players[client.sessionId];
-      const text = String(data.message).slice(0, 200);
+      const message = String(data.message).slice(0, 200);
       this.broadcast('chat', {
         player: p ? p.name : 'Гость',
-        message: text
+        message: message
       });
-
-      // Ближайший агент (в радиусе 6) отвечает в общий чат
       if (!p) return;
-      let best = null, bd = 6;
-      for (const a of AGENTS) {
-        const d = Math.hypot(p.x - a.x, p.y - a.y);
-        if (d < bd) { bd = d; best = a; }
-      }
-      if (!best) return;
 
       const now = Date.now();
-      const key = best.id + '|' + client.sessionId;
-      if (now - (this.generalCooldown[key] || 0) < 8000) return; // анти-спам
-      this.generalCooldown[key] = now;
+      let nearest = null, nd = 6;
+      for (const agent of AGENTS) {
+        const d = Math.hypot(p.x - agent.x, p.y - agent.y);
+        if (d < nd) { nd = d; nearest = agent; }
+      }
+      if (!nearest) return;
 
-      const hist = ensureMemory(best.id, client.sessionId);
-      hist.push({ role: 'user', content: '(из общего чата) ' + text });
-      askBrain(best, p.name, hist.slice(-12), text).then(reply => {
+      if (!this.chatCooldown[nearest.id]) this.chatCooldown[nearest.id] = {};
+      const last = this.chatCooldown[nearest.id][client.sessionId] || 0;
+      if (now - last < 8000) return; // анти-спам
+      this.chatCooldown[nearest.id][client.sessionId] = now;
+
+      const hist = ensureMemory(nearest.id, client.sessionId);
+      askBrain(nearest, p.name, hist.slice(-12), message).then(reply => {
+        hist.push({ role: 'user', content: '(из общего чата) ' + message });
         hist.push({ role: 'assistant', content: reply });
         while (hist.length > 12) hist.shift();
-        this.broadcast('chat', { player: best.name, message: reply });
+        this.broadcast('chat', { player: nearest.name, message: reply });
       });
     });
 
-    // Личный чат с агентом
+    // Личный чат с агентом (принимаем и id, и имя агента)
     this.onMessage('agentChat', (client, data) => {
-      const agent = AGENT_MAP[data.agentId];
+      let agent = AGENT_MAP[data.agentId];
+      if (!agent) agent = AGENTS.find(a => a.name === data.agentId);
       const p = this.players[client.sessionId];
       if (!agent || !p) return;
       const message = String(data.message).slice(0, 300);
@@ -225,6 +225,7 @@ class OfficeRoom extends Room {
     delete this.players[client.sessionId];
     for (const aid of Object.keys(chatMemory)) delete chatMemory[aid][client.sessionId];
     for (const aid of Object.keys(this.greeted)) delete this.greeted[aid][client.sessionId];
+    for (const aid of Object.keys(this.chatCooldown)) delete this.chatCooldown[aid][client.sessionId];
     this.broadcast('leave', { id: client.sessionId });
     this.broadcast('players', { count: Object.keys(this.players).length });
     console.log('Left:', client.sessionId);

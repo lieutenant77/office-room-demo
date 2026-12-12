@@ -102,7 +102,7 @@ function sendFromPanel(){
 document.getElementById('pcSend').onclick = sendFromPanel;
 pcInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendFromPanel(); });
 
-// Нижняя строка: если стоим рядом с агентом (или уже в разговоре с ним) — личный чат, иначе общий
+// Нижняя строка: если стоим рядом с агентом (или уже говорим с ним) — личный чат, иначе общий
 function sendFromBar(){
   const text = inputEl.value.trim();
   if (!text || !room) return;
@@ -198,7 +198,7 @@ function addPlayer(id, name, x, sy, color){
   const mesh = makeCharacter(color);
   mesh.add(makeLabel(name));
   mesh.position.set(x, 0, sy);
-  players[id] = { name: name, x: x, sy: sy, color: color, mesh: mesh, bubble: null };
+  players[id] = { id: id, name: name, x: x, sy: sy, color: color, mesh: mesh, bubble: null, bubbleTimer: null };
 }
 function removePlayer(id){
   const p = players[id];
@@ -234,8 +234,8 @@ function makeBubbleSprite(text){
   s.scale.set(6, 6 * c.height / c.width, 1);
   return s;
 }
-function showBubble(agentId, text){
-  const p = players[agentId];
+function showBubble(id, text){
+  const p = players[id];
   if (!p) return;
   if (p.bubble){ p.mesh.remove(p.bubble); p.bubble = null; }
   const s = makeBubbleSprite(text);
@@ -277,17 +277,18 @@ function connect(){
       const p = players[m.id];
       if (p){ p.x = m.x; p.sy = m.y; p.mesh.position.set(m.x, 0, m.y); }
     });
-    // Общий чат: нижний лог + вкладка в панели (клиент ничего не рисует при отправке)
+    // Общий чат: нижний лог + вкладка в панели
     r.onMessage('chat', m => {
       appendWorld(m.player, m.message);
       pushPanelMsg('general', m.player, m.message, m.player === myName);
     });
-    // Личный чат: ТОЛЬКО в личной вкладке. В нижний лог не пишем.
+    // Личный чат: ТОЛЬКО в личную вкладку агента
     r.onMessage('agentMsg', m => {
       pushPanelMsg(m.agentId, m.player, m.message, m.mine);
       if (!m.mine) speak(AGENT_NAME_BY_ID[m.agentId] || '', m.message);
     });
-    r.onMessage('bubble', m => showBubble(m.agentId, m.text));
+    // Облачко над головой (и у агентов, и у игроков)
+    r.onMessage('bubble', m => showBubble(m.id, m.text));
   }).catch(e => setStatus('Ошибка подключения: ' + e.message));
 }
 
@@ -327,6 +328,7 @@ document.addEventListener('keydown', e => {
     if (agent){
       currentAgent = agent.name;
       hintEl.textContent = 'Разговор с ' + agent.name + ' (Esc — закончить)';
+      hintEl.classList.remove('hidden');
       inputEl.focus();
     }
   }
@@ -382,7 +384,15 @@ function animate(t){
     camera.position.lerp(new THREE.Vector3(px, py, pz), 0.15);
     camLook.lerp(new THREE.Vector3(mine.x, 1, mine.sy), 0.15);
     camera.lookAt(camLook);
-    if (!currentAgent){
+    if (currentAgent){
+      // Ушли от агента — разговор закончился
+      const ag = nearestAgent();
+      if (!ag || ag.name !== currentAgent){
+        currentAgent = null;
+        hintEl.classList.add('hidden');
+        inputEl.blur();
+      }
+    } else {
       const near = nearestAgent();
       if (near){
         hintEl.textContent = 'Нажмите E — поговорить с ' + near.name;

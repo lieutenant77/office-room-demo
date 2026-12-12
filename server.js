@@ -94,7 +94,7 @@ class OfficeRoom extends Room {
           hist.push({ role:'assistant', content: reply });
           while (hist.length > 12) hist.shift();
           client.send('agentMsg', { agentId: agent.id, player: agent.name, message: reply, mine: false });
-          client.send('bubble', { agentId: agent.id, text: reply });
+          this.broadcast('bubble', { id: agent.id, text: reply });
         });
       }
     });
@@ -126,12 +126,15 @@ class OfficeRoom extends Room {
       });
     });
 
-    // Личный чат: эхо и ответ уходят ТОЛЬКО отправителю, плюс облачко над головой агента
+    // Личный чат: облачка над головами для всех + переписка только отправителю
     this.onMessage('agentChat', (client, data) => {
       const agent = AGENT_MAP[data.agentId] || AGENT_MAP[NAME_TO_AGENT[data.agentId]];
       const p = this.players[client.sessionId];
       if (!agent || !p) return;
       const message = String(data.message || '').slice(0, 300);
+
+      // Ваша реплика — облачком над вами
+      this.broadcast('bubble', { id: client.sessionId, text: message });
 
       const hist = ensureMemory(agent.id, client.sessionId);
       const h2 = hist.slice(-12);
@@ -141,7 +144,8 @@ class OfficeRoom extends Room {
         while (hist.length > 12) hist.shift();
         client.send('agentMsg', { agentId: agent.id, player: p.name, message: message, mine: true });
         client.send('agentMsg', { agentId: agent.id, player: agent.name, message: reply, mine: false });
-        client.send('bubble', { agentId: agent.id, text: reply });
+        // Ответ агента — облачком над его головой
+        this.broadcast('bubble', { id: agent.id, text: reply });
       });
     });
   }

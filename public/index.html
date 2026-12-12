@@ -6,14 +6,7 @@
 <title>3D Офис</title>
 <style>
   html, body { margin:0; padding:0; height:100%; overflow:hidden; font-family:sans-serif; }
-  canvas { display:block; touch-action:none; }
-  #loginScreen {
-    position:fixed; inset:0; z-index:20; background:#2b3138;
-    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
-  }
-  #loginScreen h1 { color:#fff; font-weight:600; margin:0; font-size:24px; }
-  #nameInput { padding:10px 14px; border-radius:8px; border:1px solid #555; font-size:16px; width:240px; }
-  #loginBtn { padding:10px 24px; border:none; border-radius:8px; background:#1a7fd4; color:#fff; font-size:16px; cursor:pointer; }
+  canvas { display:block; }
   #netStatus { position:fixed; top:12px; left:12px; z-index:10; background:#1f7a34; color:#fff; padding:6px 12px; border-radius:6px; font-size:14px; }
   #chatLog { position:fixed; bottom:70px; left:12px; z-index:10; max-width:420px; max-height:220px; overflow-y:auto; }
   .chatline { background:rgba(30,30,30,0.85); color:#eee; padding:6px 10px; border-radius:6px; margin-top:5px; font-size:13px; width:fit-content; max-width:420px; }
@@ -23,15 +16,35 @@
   #chatInput { flex:1; padding:10px; border-radius:6px; border:1px solid #555; font-size:15px; }
   #sendBtn { padding:10px 18px; border:none; border-radius:6px; background:#1a7fd4; color:#fff; font-size:15px; cursor:pointer; }
   #voiceToggle { padding:10px 14px; border:none; border-radius:6px; background:#333; color:#fff; font-size:16px; cursor:pointer; }
+
+  /* ===== Панель рабочей станции ===== */
+  #pcPanel {
+    position:fixed; top:0; right:-560px; width:540px; max-width:100%; height:100%; z-index:20;
+    background:rgba(18,22,28,0.97); color:#eee; display:flex;
+    transition:right 0.35s ease; box-shadow:-4px 0 24px rgba(0,0,0,0.5);
+  }
+  #pcPanel.open { right:0; }
+  #pcSidebar { width:170px; background:rgba(10,13,17,0.95); padding:12px 8px; display:flex; flex-direction:column; gap:4px; }
+  #pcSidebar h3 { margin:4px 4px 10px; font-size:14px; color:#8fd0ff; }
+  .contact { padding:10px; border-radius:8px; cursor:pointer; font-size:14px; }
+  .contact:hover { background:rgba(255,255,255,0.08); }
+  .contact.active { background:rgba(38,108,180,0.45); }
+  #onlineList { margin-top:auto; font-size:12px; color:#9ab; overflow-y:auto; max-height:180px; }
+  #onlineList .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+  #pcMain { flex:1; display:flex; flex-direction:column; min-width:0; }
+  #pcHeader { padding:12px 16px; font-size:16px; border-bottom:1px solid rgba(255,255,255,0.1); display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  #pcExit { background:#a33; border:none; color:#fff; padding:6px 12px; border-radius:6px; cursor:pointer; white-space:nowrap; }
+  #pcChatArea { flex:1; overflow-y:auto; padding:12px 16px; }
+  .pcmsg { margin-bottom:8px; font-size:14px; line-height:1.4; word-wrap:break-word; }
+  .pcmsg b { color:#8fd0ff; }
+  .pcmsg.agent b { color:#7bde8f; }
+  #pcInputRow { display:flex; gap:8px; padding:10px; border-top:1px solid rgba(255,255,255,0.1); }
+  #pcInput { flex:1; padding:10px; border-radius:6px; border:1px solid #445; background:#141a22; color:#eee; font-size:14px; }
+  #pcSend { padding:10px 16px; border:none; border-radius:6px; background:#1a7fd4; color:#fff; cursor:pointer; }
 </style>
 </head>
 <body>
-<div id="loginScreen">
-  <h1>Как вас зовут?</h1>
-  <input id="nameInput" placeholder="Ваше имя" maxlength="20" autocomplete="off">
-  <button id="loginBtn">Войти в офис</button>
-</div>
-<div id="netStatus">Подключение...</div>
+<div id="netStatus">Подключаюсь...</div>
 <div id="chatLog"></div>
 <div id="hint" class="hidden"></div>
 <div id="inputBar">
@@ -39,7 +52,25 @@
   <input id="chatInput" placeholder="Сообщение..." autocomplete="off">
   <button id="sendBtn">Отправить</button>
 </div>
-<script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
+
+<div id="pcPanel">
+  <div id="pcSidebar">
+    <h3>Рабочая станция</h3>
+    <div class="contact" data-tab="agent-assistant">🤖 Ассистент</div>
+    <div class="contact" data-tab="agent-manager">💼 Менеджер</div>
+    <div class="contact active" data-tab="general">💬 Общий чат</div>
+    <div id="onlineList"></div>
+  </div>
+  <div id="pcMain">
+    <div id="pcHeader"><span id="pcTitle">Общий чат</span><button id="pcExit">Встать (Esc)</button></div>
+    <div id="pcChatArea"></div>
+    <div id="pcInputRow">
+      <input id="pcInput" placeholder="Сообщение..." autocomplete="off">
+      <button id="pcSend">Отправить</button>
+    </div>
+  </div>
+</div>
+
 <script src="colyseus.js"></script>
 <script src="main.js"></script>
 </body>

@@ -1,0 +1,78 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Офис</title>
+  <style>
+    body { font-family: sans-serif; background: #1a1a1a; color: #e0e0e0; padding: 20px; }
+    h1 { margin-top: 0; }
+    #status { color: #ffaa00; margin-bottom: 15px; font-weight: bold; }
+    #chat { height: 250px; overflow-y: auto; background: #2d2d2d; padding: 10px; border-radius: 4px; margin-bottom: 10px; }
+    .msg { margin: 5px 0; border-bottom: 1px solid #444; padding-bottom: 5px; }
+    .msg strong { color: #aaffff; }
+    input, button { padding: 8px; font-size: 14px; }
+    button { background: #007bff; color: white; border: none; cursor: pointer; }
+    button:hover { background: #0056b3; }
+  </style>
+</head>
+<body>
+  <h1>Офис</h1>
+  <div id="status">Подключение...</div>
+  <div id="players">В сети: 0</div>
+  <div id="chat"></div>
+  <input id="msg" placeholder="Сообщение..." style="width: 70%;">
+  <button onclick="sendChat()">Отправить</button>
+
+  <script src="/colyseus.js"></script>
+  <script>
+    const statusEl = document.getElementById('status');
+    const chatEl = document.getElementById('chat');
+    const playersEl = document.getElementById('players');
+    const input = document.getElementById('msg');
+
+    const client = new Colyseus.Client((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+    const name = prompt('Ваше имя:') || 'Гость';
+
+    statusEl.textContent = 'Попытка соединения...';
+
+    client.joinOrCreate('office-room', { name: name })
+      .then((room) => {
+        statusEl.textContent = 'Подключено!';
+        statusEl.style.color = '#4caf50';
+
+        room.onMessage('players', (data) => {
+          playersEl.textContent = 'В сети: ' + data.count;
+        });
+
+        room.onMessage('chat', (data) => {
+          const div = document.createElement('div');
+          div.className = 'msg';
+          div.innerHTML = `<strong>${data.player}:</strong> ${data.message}`;
+          chatEl.appendChild(div);
+          chatEl.scrollTop = chatEl.scrollHeight;
+        });
+
+        window.room = room; // Для отладки в консоли браузера
+      })
+      .catch((err) => {
+        statusEl.textContent = 'Ошибка подключения: ' + err.message;
+        statusEl.style.color = '#ff4444';
+        console.error(err);
+      });
+
+    function sendChat() {
+      if (window.room && input.value) {
+        window.room.send('chat', { message: input.value });
+        input.value = '';
+      } else {
+        alert('Сначала дождитесь статуса "Подключено!"');
+      }
+    }
+  </script>
+</body>
+</html>
+
+
+
+
+

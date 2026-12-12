@@ -1,0 +1,13 @@
+{
+  "name": "aicode-project",
+  "version": "1.0.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "colyseus": "^0.16.5",
+    "colyseus.js": "^0.16.22",
+    "express": "^4.19.2"
+  }
+}

@@ -4,355 +4,80 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>3D Офис</title>
-<link rel="icon" href="data:,">
 <style>
-  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #2a2d33; font-family: Arial, sans-serif; }
-  #status { position: fixed; top: 10px; left: 10px; background: rgba(0,0,0,0.6); color: #7f7; padding: 6px 12px; border-radius: 6px; font-size: 14px; z-index: 10; }
-  #hint { position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.7); color: #ffd54a; padding: 8px 16px; border-radius: 6px; font-size: 14px; display: none; z-index: 10; }
-  #chatLog { position: fixed; bottom: 54px; left: 8px; max-width: 340px; max-height: 180px; overflow-y: auto; background: rgba(0,0,0,0.45); color: #eee; padding: 6px; border-radius: 6px; font-size: 13px; z-index: 10; }
-  #chatLog div { margin: 2px 0; }
-  #chatBar { position: fixed; bottom: 0; left: 0; right: 0; display: flex; gap: 6px; padding: 8px; background: rgba(20,20,25,0.7); z-index: 10; }
-  #chatInput { flex: 1; padding: 8px; border: none; border-radius: 4px; font-size: 14px; outline: none; }
-  #sendBtn { padding: 8px 16px; border: none; border-radius: 4px; background: #0af; color: #fff; font-size: 14px; cursor: pointer; }
-  #nameScreen { position: fixed; inset: 0; background: rgba(18,20,26,0.96); display: flex; align-items: center; justify-content: center; z-index: 100; }
-  #nameBox { background: #2e333c; padding: 32px 44px; border-radius: 12px; text-align: center; color: #fff; box-shadow: 0 8px 40px rgba(0,0,0,0.5); }
-  #nameBox h2 { margin: 0 0 18px; font-size: 20px; font-weight: normal; }
-  #nameInput { display: block; margin: 0 auto 14px; padding: 10px; width: 220px; font-size: 16px; text-align: center; border: none; border-radius: 6px; background: #1c1f26; color: #fff; outline: none; }
-  #nameBtn { padding: 10px 26px; border: none; border-radius: 6px; background: #0af; color: #fff; font-size: 15px; cursor: pointer; }
-  #nameBtn:hover { background: #09c; }
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; font-family:sans-serif; }
+  canvas { display:block; }
+  #netStatus {
+    position:fixed; top:12px; left:12px; z-index:10;
+    background:#1f7a34; color:#fff; padding:6px 12px; border-radius:6px; font-size:14px;
+  }
+  #chatLog {
+    position:fixed; bottom:70px; left:12px; z-index:10;
+    max-width:420px; max-height:220px; overflow-y:auto;
+  }
+  .chatline {
+    background:rgba(30,30,30,0.85); color:#eee;
+    padding:6px 10px; border-radius:6px; margin-top:5px; font-size:13px;
+    width:fit-content; max-width:420px;
+  }
+  #hint {
+    position:fixed; bottom:70px; left:50%; transform:translateX(-50%); z-index:10;
+    background:rgba(30,30,30,0.9); color:#ffd866;
+    padding:8px 14px; border-radius:6px; font-size:14px;
+  }
+  #hint.hidden { display:none; }
+  #inputBar {
+    position:fixed; bottom:0; left:0; right:0; z-index:10;
+    display:flex; gap:8px; padding:10px;
+    background:rgba(20,20,20,0.9);
+  }
+  #chatInput { flex:1; padding:10px; border-radius:6px; border:1px solid #555; font-size:15px; }
+  #sendBtn {
+    padding:10px 18px; border:none; border-radius:6px;
+    background:#1a7fd4; color:#fff; font-size:15px; cursor:pointer;
+  }
+  #voiceToggle {
+    padding:10px 14px; border:none; border-radius:6px;
+    background:#333; color:#fff; font-size:16px; cursor:pointer;
+  }
+  /* Экран входа */
+  #loginScreen {
+    position:fixed; inset:0; z-index:50;
+    background:#2c3e50; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:16px;
+  }
+  #loginScreen h1 { color:#fff; font-size:28px; margin:0; }
+  #nameInput {
+    padding:12px 16px; border-radius:8px; border:1px solid #555;
+    font-size:16px; width:260px;
+  }
+  #joinBtn {
+    padding:12px 32px; border:none; border-radius:8px;
+    background:#1a7fd4; color:#fff; font-size:17px; cursor:pointer;
+  }
 </style>
 </head>
 <body>
-<div id="nameScreen">
-  <div id="nameBox">
-    <h2>Как вас зовут?</h2>
-    <input id="nameInput" maxlength="20" placeholder="Ваше имя..." autocomplete="off">
-    <button id="nameBtn">Войти в офис</button>
-  </div>
+
+<!-- Экран входа -->
+<div id="loginScreen">
+  <h1>Как вас зовут?</h1>
+  <input id="nameInput" placeholder="Ваше имя" maxlength="20">
+  <button id="joinBtn">Войти в офис</button>
 </div>
-<div id="status">Подключение...</div>
-<div id="hint"></div>
+
+<!-- Игровой интерфейс (появляется после входа) -->
+<div id="netStatus">Подключаюсь...</div>
 <div id="chatLog"></div>
-<div id="chatBar">
+<div id="hint" class="hidden"></div>
+<div id="inputBar" style="display:none;">
+  <button id="voiceToggle" title="Голос агентов вкл/выкл">🔊</button>
   <input id="chatInput" placeholder="Сообщение..." autocomplete="off">
   <button id="sendBtn">Отправить</button>
 </div>
 
 <script src="/colyseus.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
-
-<script>
-// ====== Имя игрока (запоминается в браузере) ======
-let MY_NAME = localStorage.getItem('officeName') || '';
-
-// ====== Агенты (список должен совпадать с server.js) ======
-const AGENT_CLIENTS = [
-  { id: 'agent-assistant', name: 'Ассистент' },
-  { id: 'agent-manager', name: 'Менеджер' }
-];
-
-const statusEl = document.getElementById('status');
-const hintEl = document.getElementById('hint');
-
-// ====== Сцена ======
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x808a99);
-scene.fog = new THREE.Fog(0x808a99, 30, 60);
-
-const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 100);
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(devicePixelRatio);
-document.body.appendChild(renderer.domElement);
-
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
-
-// Свет
-scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-const sun = new THREE.DirectionalLight(0xffffff, 0.6);
-sun.position.set(5, 10, 5);
-scene.add(sun);
-
-// Пол
-const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(20, 20),
-  new THREE.MeshLambertMaterial({ color: 0x7d8794 })
-);
-floor.rotation.x = -Math.PI / 2;
-scene.add(floor);
-
-// Стены
-const wallMat = new THREE.MeshLambertMaterial({ color: 0x8b95a1 });
-function addWall(x, z, w, d) {
-  const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 3, d), wallMat);
-  wall.position.set(x, 1.5, z);
-  scene.add(wall);
-}
-addWall(0, -10, 20, 0.5);
-addWall(0, 10, 20, 0.5);
-addWall(-10, 0, 0.5, 20);
-addWall(10, 0, 0.5, 20);
-
-// Столы
-const deskMat = new THREE.MeshLambertMaterial({ color: 0xb07a45 });
-for (let i = -2; i <= 2; i++) {
-  const desk = new THREE.Mesh(new THREE.BoxGeometry(2, 1, 1), deskMat);
-  desk.position.set(i * 4, 0.5, -4);
-  scene.add(desk);
-}
-
-// ====== Аватар ======
-function makeAvatar(color) {
-  const group = new THREE.Group();
-  const body = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.35, 0.8, 4, 10),
-    new THREE.MeshLambertMaterial({ color: color })
-  );
-  body.position.y = 0.8;
-  group.add(body);
-
-  const head = new THREE.Mesh(
-    new THREE.BoxGeometry(0.4, 0.25, 0.4),
-    new THREE.MeshLambertMaterial({ color: 0xffffff })
-  );
-  head.position.y = 1.55;
-  group.add(head);
-
-  return group;
-}
-
-// ====== Имя над головой ======
-function makeNameLabel(text) {
-  const canvas = document.createElement('canvas');
-  let ctx = canvas.getContext('2d');
-  const fontSize = 48;
-  ctx.font = 'bold ' + fontSize + 'px Arial';
-
-  const w = Math.ceil(ctx.measureText(text).width) + 30;
-  const h = 64;
-  canvas.width = w;
-  canvas.height = h;
-
-  ctx = canvas.getContext('2d');
-  ctx.font = 'bold ' + fontSize + 'px Arial';
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, w / 2, h / 2);
-
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: new THREE.CanvasTexture(canvas),
-    transparent: true
-  }));
-  sprite.scale.set(w / 110, h / 110, 1);
-  sprite.position.y = 2.1;
-  return sprite;
-}
-
-// ====== Игроки ======
-const avatars = {};
-let myMe = makeAvatar(0x1e90ff);
-myMe.position.set(0, 0, 3);
-scene.add(myMe);
-
-// ====== Коллизии ======
-const DESK_X = [-8, -4, 0, 4, 8];
-function isBlocked(px, pz) {
-  if (Math.abs(px) > 9.5 || Math.abs(pz) > 9.5) return true;
-  for (const dx of DESK_X) {
-    if (Math.abs(px - dx) < 1.4 && Math.abs(pz - (-4)) < 0.9) return true;
-  }
-  for (const id in avatars) {
-    const m = avatars[id].mesh;
-    if (Math.abs(px - m.position.x) < 0.7 && Math.abs(pz - m.position.z) < 0.7) return true;
-  }
-  return false;
-}
-
-// ====== Управление ======
-const keys = {};
-addEventListener('keydown', e => {
-  keys[e.code] = true;
-  if (e.code === 'KeyE' && nearAgent && document.activeElement !== chatInput) {
-    chatInput.focus();
-  }
-});
-addEventListener('keyup', e => { keys[e.code] = false; });
-
-let lastSent = 0;
-function updateMovement(time) {
-  let dx = 0, dz = 0;
-  if (keys['KeyW'] || keys['ArrowUp'])    dz -= 1;
-  if (keys['KeyS'] || keys['ArrowDown'])  dz += 1;
-  if (keys['KeyA'] || keys['ArrowLeft'])  dx -= 1;
-  if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
-  if (document.activeElement === chatInput) return;
-
-  if (dx || dz) {
-    const len = Math.hypot(dx, dz);
-    const speed = 0.08;
-    const p = myMe.position;
-    const nx = p.x + dx / len * speed;
-    const nz = p.z + dz / len * speed;
-
-    // Скольжение вдоль препятствий
-    if (!isBlocked(nx, nz)) { p.x = nx; p.z = nz; }
-    else if (!isBlocked(nx, p.z)) { p.x = nx; }
-    else if (!isBlocked(p.x, nz)) { p.z = nz; }
-
-    if (myRoom && time - lastSent > 50) {
-      lastSent = time;
-      myRoom.send('move', { x: +p.x.toFixed(2), y: +p.z.toFixed(2) });
-    }
-  }
-}
-
-// ====== Ближайший агент и подсказка ======
-let nearAgent = null;
-function updateNearAgent() {
-  nearAgent = null;
-  let best = 2.5;
-  for (const a of AGENT_CLIENTS) {
-    const av = avatars[a.id];
-    if (!av) continue;
-    const d = Math.hypot(myMe.position.x - av.mesh.position.x, myMe.position.z - av.mesh.position.z);
-    if (d < best) { best = d; nearAgent = a; }
-  }
-  if (nearAgent) {
-    hintEl.textContent = 'Нажмите E — поговорить с ' + nearAgent.name;
-    hintEl.style.display = 'block';
-  } else {
-    hintEl.style.display = 'none';
-  }
-}
-
-// ====== Камера ======
-function updateCamera() {
-  const t = myMe.position;
-  camera.position.lerp(new THREE.Vector3(t.x, 6, t.z + 8), 0.1);
-  camera.lookAt(t.x, 1, t.z);
-}
-
-// ====== Чат ======
-const chatInput = document.getElementById('chatInput');
-
-function sendMessage() {
-  const text = chatInput.value.trim();
-  if (!text || !myRoom) return;
-  if (nearAgent) {
-    myRoom.send('agentChat', { agentId: nearAgent.id, message: text });
-  } else {
-    myRoom.send('chat', { message: text });
-  }
-  chatInput.value = '';
-}
-
-document.getElementById('sendBtn').onclick = sendMessage;
-chatInput.addEventListener('keydown', e => {
-  e.stopPropagation();
-  if (e.key === 'Enter') sendMessage();
-  if (e.key === 'Escape') chatInput.blur();
-});
-
-function addChatLine(player, message) {
-  const log = document.getElementById('chatLog');
-  const div = document.createElement('div');
-  const b = document.createElement('b');
-  b.textContent = player + ': ';
-  div.appendChild(b);
-  div.appendChild(document.createTextNode(message));
-  log.appendChild(div);
-  log.scrollTop = log.scrollHeight;
-}
-
-// ====== Подключение ======
-let myRoom = null;
-
-function connect() {
-  // ИЗМЕНЕНО: клиент подключается туда же, откуда открыта страница.
-  // Локально (http) это ws://localhost:3000, на Render (https) это wss://адрес-рenderа
-  const wsProtocol = location.protocol === 'https:' ? 'wss://' : 'ws://';
-  const client = new Colyseus.Client(wsProtocol + location.host);
-
-  client.joinOrCreate('office-room', { name: MY_NAME }).then(room => {
-    myRoom = room;
-    statusEl.textContent = 'Подключено!';
-    statusEl.style.color = '#7f7';
-
-    room.onMessage('*', (type, data) => console.log('MSG:', type, data));
-
-    room.onMessage('players', data => {
-      statusEl.textContent = 'Подключено! В сети: ' + data.count;
-    });
-
-    room.onMessage('welcome', data => {
-      myMe.children[0].material.color.set(data.color);
-    });
-
-    room.onMessage('join', data => {
-      const av = makeAvatar(data.color || 0xffffff);
-      av.position.set(data.x, 0, data.y);
-      av.add(makeNameLabel(data.name));
-      scene.add(av);
-      avatars[data.id] = { mesh: av, name: data.name };
-      console.log('Присоединился:', data.name);
-    });
-
-    room.onMessage('leave', data => {
-      const a = avatars[data.id];
-      if (a) {
-        scene.remove(a.mesh);
-        delete avatars[data.id];
-      }
-    });
-
-    room.onMessage('move', data => {
-      if (data.id === room.sessionId) return;
-      const a = avatars[data.id];
-      if (a) { a.mesh.position.x = data.x; a.mesh.position.z = data.y; }
-    });
-
-    room.onMessage('chat', data => addChatLine(data.player, data.message));
-
-  }).catch(err => {
-    console.error('Ошибка подключения:', err);
-    statusEl.textContent = 'Ошибка подключения к серверу';
-    statusEl.style.color = 'red';
-  });
-}
-
-// ====== Экран входа ======
-const nameInput = document.getElementById('nameInput');
-nameInput.value = MY_NAME;
-
-function enterOffice() {
-  const name = nameInput.value.trim();
-  if (!name) { nameInput.focus(); return; }
-  MY_NAME = name;
-  localStorage.setItem('officeName', name);
-  document.getElementById('nameScreen').style.display = 'none';
-  myMe.add(makeNameLabel(MY_NAME));
-  connect();
-}
-
-document.getElementById('nameBtn').onclick = enterOffice;
-nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') enterOffice(); });
-
-// ====== Цикл ======
-function animate(time) {
-  requestAnimationFrame(animate);
-  updateMovement(time);
-  updateNearAgent();
-  updateCamera();
-  renderer.render(scene, camera);
-}
-animate(0);
-</script>
+<script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
+<script src="/main.js"></script>
 </body>
 </html>

@@ -8,8 +8,7 @@ app.use(express.static('public'));
 const httpServer = http.createServer(app);
 const gameServer = new GameServer({ server: httpServer });
 
-// ====== Настройки мозга (можно переопределять переменными окружения) ======
-// BRAIN_MODE: 'ollama' (локальный/туннель) или 'openai' (облачный API, вкл. Yandex AI Studio)
+// ====== Настройки мозга ======
 const BRAIN_MODE      = process.env.BRAIN_MODE      || 'ollama';
 const OLLAMA_URL      = process.env.OLLAMA_URL      || 'http://localhost:11434/api/chat';
 const MODEL           = process.env.MODEL           || 'llama3.1';
@@ -40,6 +39,11 @@ AGENTS.forEach(a => { AGENT_MAP[a.id] = a; });
 
 // Память разговоров: agentId -> sessionId игрока -> реплики
 const chatMemory = {};
+function ensureMemory(agentId, sessionId) {
+  if (!chatMemory[agentId]) chatMemory[agentId] = {};
+  if (!chatMemory[agentId][sessionId]) chatMemory[agentId][sessionId] = [];
+  return chatMemory[agentId][sessionId];
+}
 
 // ====== Запрос к мозгу ======
 function buildMessages(agent, playerName, history, message) {
@@ -73,16 +77,16 @@ function askBrain(agent, playerName, history, message) {
     })
       .then(res => res.json())
       .then(json => {
-  if (!json.choices || !json.choices[0] || !json.choices[0].message) {
-    console.error('Brain error:', JSON.stringify(json).slice(0, 500));
-    return 'Не получил ответа от мозга.';
-  }
-  return json.choices[0].message.content.trim();
-})
-.catch(err => {
-  console.error('Brain request failed:', err.message || err);
-  return 'Мозг не отвечает (проверьте API_KEY и MODEL).';
-});
+        if (!json.choices || !json.choices[0] || !json.choices[0].message) {
+          console.error('Brain error:', JSON.stringify(json).slice(0, 500));
+          return 'Не получил ответа от мозга.';
+        }
+        return json.choices[0].message.content.trim();
+      })
+      .catch(err => {
+        console.error('Brain request failed:', err.message || err);
+        return 'Мозг не отвечает (проверьте API_KEY и MODEL).';
+      });
   }
 
   // Режим ollama (локально или через туннель)
@@ -104,12 +108,35 @@ class OfficeRoom extends Room {
 
   onCreate() {
     this.players = {};
+    // Кто кому когда последний раз здоровался: agentId -> sessionId -> время
+    this.greeted = {};
 
     this.onMessage('move', (client, data) => {
       const p = this.players[client.sessionId];
       if (!p) return;
       p.x = data.x; p.y = data.y;
       this.broadcast('move', { id: client.sessionId, x: data.x, y: data.y }, { except: client });
+
+      // Проактивные агенты: здороваются первыми, когда игрок подходит близко
+      const now = Date.now();
+      for (const agent of AGENTS) {
+        const dist = Math.hypot(p.x - agent.x, p.y - agent.y);
+        if (dist > 2.5) continue;
+
+        if (!this.greeted[agent.id]) this.greeted[agent.id] = {};
+        const last = this.greeted[agent.id][client.sessionId] || 0;
+        if (now - last < 60000) continue; // не чаще раза в минуту
+        this.greeted[agent.id][client.sessionId] = now;
+
+        const hist = ensureMemory(agent.id, client.sessionId);
+        const prompt = 'Игрок ' + p.name + ' только что подошёл к тебе в офисе. Поприветствуй его первым: одно короткое живое предложение, по-дружески, без дежурных вопросов.';
+        askBrain(agent, p.name, hist.slice(-12), prompt).then(reply => {
+          hist.push({ role: 'user', content: '(подошёл игрок ' + p.name + ')' });
+          hist.push({ role: 'assistant', content: reply });
+          while (hist.length > 12) hist.shift();
+          client.send('chat', { player: agent.name, message: reply });
+        });
+      }
     });
 
     this.onMessage('chat', (client, data) => {
@@ -127,13 +154,7 @@ class OfficeRoom extends Room {
       if (!agent || !p) return;
       const message = String(data.message).slice(0, 300);
 
-      if (!chatMemory[agent.id]) {
-        chatMemory[agent.id] = {};
-      }
-      if (!chatMemory[agent.id][client.sessionId]) {
-        chatMemory[agent.id][client.sessionId] = [];
-      }
-      const hist = chatMemory[agent.id][client.sessionId];
+      const hist = ensureMemory(agent.id, client.sessionId);
       hist.push({ role: 'user', content: message });
 
       // Эхо своего сообщения с пометкой
@@ -180,6 +201,7 @@ class OfficeRoom extends Room {
   onLeave(client) {
     delete this.players[client.sessionId];
     for (const aid of Object.keys(chatMemory)) delete chatMemory[aid][client.sessionId];
+    for (const aid of Object.keys(this.greeted)) delete this.greeted[aid][client.sessionId];
     this.broadcast('leave', { id: client.sessionId });
     this.broadcast('players', { count: Object.keys(this.players).length });
     console.log('Left:', client.sessionId);

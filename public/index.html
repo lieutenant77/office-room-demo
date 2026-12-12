@@ -7,15 +7,39 @@
 <style>
   html, body { margin:0; padding:0; height:100%; overflow:hidden; font-family:sans-serif; }
   canvas { display:block; }
-  #netStatus { position:fixed; top:12px; left:12px; z-index:10; background:#1f7a34; color:#fff; padding:6px 12px; border-radius:6px; font-size:14px; }
-  #chatLog { position:fixed; bottom:70px; left:12px; z-index:10; max-width:420px; max-height:220px; overflow-y:auto; }
-  .chatline { background:rgba(30,30,30,0.85); color:#eee; padding:6px 10px; border-radius:6px; margin-top:5px; font-size:13px; width:fit-content; max-width:420px; }
-  #hint { position:fixed; bottom:70px; left:50%; transform:translateX(-50%); z-index:10; background:rgba(30,30,30,0.9); color:#ffd866; padding:8px 14px; border-radius:6px; font-size:14px; }
+  #netStatus {
+    position:fixed; top:12px; left:12px; z-index:10;
+    background:#1f7a34; color:#fff; padding:6px 12px; border-radius:6px; font-size:14px;
+  }
+  #chatLog {
+    position:fixed; bottom:70px; left:12px; z-index:10;
+    max-width:420px; max-height:220px; overflow-y:auto;
+  }
+  .chatline {
+    background:rgba(30,30,30,0.85); color:#eee;
+    padding:6px 10px; border-radius:6px; margin-top:5px; font-size:13px;
+    width:fit-content; max-width:420px;
+  }
+  #hint {
+    position:fixed; bottom:70px; left:50%; transform:translateX(-50%); z-index:10;
+    background:rgba(30,30,30,0.9); color:#ffd866;
+    padding:8px 14px; border-radius:6px; font-size:14px;
+  }
   #hint.hidden { display:none; }
-  #inputBar { position:fixed; bottom:0; left:0; right:0; z-index:10; display:flex; gap:8px; padding:10px; background:rgba(20,20,20,0.9); }
+  #inputBar {
+    position:fixed; bottom:0; left:0; right:0; z-index:10;
+    display:flex; gap:8px; padding:10px;
+    background:rgba(20,20,20,0.9);
+  }
   #chatInput { flex:1; padding:10px; border-radius:6px; border:1px solid #555; font-size:15px; }
-  #sendBtn { padding:10px 18px; border:none; border-radius:6px; background:#1a7fd4; color:#fff; font-size:15px; cursor:pointer; }
-  #voiceToggle { padding:10px 14px; border:none; border-radius:6px; background:#333; color:#fff; font-size:16px; cursor:pointer; }
+  #sendBtn {
+    padding:10px 18px; border:none; border-radius:6px;
+    background:#1a7fd4; color:#fff; font-size:15px; cursor:pointer;
+  }
+  #voiceToggle {
+    padding:10px 14px; border:none; border-radius:6px;
+    background:#333; color:#fff; font-size:16px; cursor:pointer;
+  }
 
   /* ===== Панель рабочей станции ===== */
   #pcPanel {
@@ -28,7 +52,7 @@
   #pcSidebar h3 { margin:4px 4px 10px; font-size:14px; color:#8fd0ff; }
   .contact { padding:10px; border-radius:8px; cursor:pointer; font-size:14px; }
   .contact:hover { background:rgba(255,255,255,0.08); }
-  .contact.active { background:rgba(38,108,180,0.45); }
+  .contact.active { background:rgba(38,188,180,0.45); }
   #onlineList { margin-top:auto; font-size:12px; color:#9ab; overflow-y:auto; max-height:180px; }
   #onlineList .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
   #pcMain { flex:1; display:flex; flex-direction:column; min-width:0; }
@@ -56,13 +80,16 @@
 <div id="pcPanel">
   <div id="pcSidebar">
     <h3>Рабочая станция</h3>
-    <div class="contact" data-tab="agent-assistant">🤖 Ассистент</div>
-    <div class="contact" data-tab="agent-manager">💼 Менеджер</div>
-    <div class="contact active" data-tab="general">💬 Общий чат</div>
+    <div class="contact active" data-tab="assistant">🤖 Ассистент</div>
+    <div class="contact" data-tab="manager">💼 Менеджер</div>
+    <div class="contact" data-tab="general">💬 Общий чат</div>
     <div id="onlineList"></div>
   </div>
   <div id="pcMain">
-    <div id="pcHeader"><span id="pcTitle">Общий чат</span><button id="pcExit">Встать (Esc)</button></div>
+    <div id="pcHeader">
+      <span id="pcTitle">Ассистент</span>
+      <button id="pcExit">Встать (Esc)</button>
+    </div>
     <div id="pcChatArea"></div>
     <div id="pcInputRow">
       <input id="pcInput" placeholder="Сообщение..." autocomplete="off">
@@ -72,6 +99,9 @@
 </div>
 
 <script src="colyseus.js"></script>
+<script src="three.min.js"></script>
+<script>if(!window.THREE)document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"><\/script>')</script>
+<script>if(!window.THREE)document.write('<script src="https://unpkg.com/three@0.149.0/build/three.min.js"><\/script>')</script>
 <script src="main.js"></script>
 </body>
 </html>

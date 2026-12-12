@@ -9,12 +9,14 @@ const httpServer = http.createServer(app);
 const gameServer = new GameServer({ server: httpServer });
 
 // ====== Настройки мозга (можно переопределять переменными окружения) ======
-// BRAIN_MODE: 'ollama' (локальный/туннель) или 'openai' (облачный API)
-const BRAIN_MODE  = process.env.BRAIN_MODE  || 'ollama';
-const OLLAMA_URL  = process.env.OLLAMA_URL  || 'http://localhost:11434/api/chat';
-const MODEL       = process.env.MODEL       || 'llama3.1';
-const OPENAI_URL  = process.env.OPENAI_URL  || 'https://api.groq.com/openai/v1/chat/completions';
-const API_KEY     = process.env.API_KEY     || '';
+// BRAIN_MODE: 'ollama' (локальный/туннель) или 'openai' (облачный API, вкл. Yandex AI Studio)
+const BRAIN_MODE      = process.env.BRAIN_MODE      || 'ollama';
+const OLLAMA_URL      = process.env.OLLAMA_URL      || 'http://localhost:11434/api/chat';
+const MODEL           = process.env.MODEL           || 'llama3.1';
+const OPENAI_URL      = process.env.OPENAI_URL      || 'https://api.groq.com/openai/v1/chat/completions';
+const API_KEY         = process.env.API_KEY         || '';
+const AUTH_SCHEME     = process.env.AUTH_SCHEME     || 'Bearer';
+const OPENAI_PROJECT  = process.env.OPENAI_PROJECT  || '';
 
 // ====== Агенты офиса ======
 const AGENTS = [
@@ -55,12 +57,18 @@ function askBrain(agent, playerName, history, message) {
 
   if (BRAIN_MODE === 'openai') {
     if (!API_KEY) return Promise.resolve('Мозг не настроен: не задан API_KEY.');
+
+    const headers = {
+      'Content-Type': 'application/json',
+      'Authorization': AUTH_SCHEME + ' ' + API_KEY
+    };
+    if (OPENAI_PROJECT) {
+      headers['OpenAI-Project'] = OPENAI_PROJECT;
+    }
+
     return fetch(OPENAI_URL, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + API_KEY
-      },
+      headers: headers,
       body: JSON.stringify({ model: MODEL, messages: messages, max_tokens: 150 })
     })
       .then(res => res.json())

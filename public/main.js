@@ -44,7 +44,7 @@ const players = {};
 function setStatus(t){ statusEl.textContent = t; }
 function updateCount(){ setStatus('Подключено! В сети: ' + onlineCount); }
 
-// Нижний лог — только общий чат
+// Нижний лог — ТОЛЬКО общий чат. Личные сообщения агентов сюда не попадают.
 function appendWorld(name, text){
   const div = document.createElement('div');
   div.className = 'chatline';
@@ -263,24 +263,32 @@ function connect(){
   const client = new Colyseus.Client(proto + location.host);
   client.joinOrCreate('office-room', { name: myName }).then(r => {
     room = r;
+    r.onMessage('welcome', msg => {
+      me = msg.id;
+      addPlayer(me, myName, 0, 3, msg.color);
+      updateCount(); refreshOnline();
+    });
+    r.onMessage('join', m => { if (!players[m.id]) addPlayer(m.id, m.name, m.x, m.y, m.color); refreshOnline(); });
+    r.onMessage('leave', m => removePlayer(m.id));
+    r.onMessage('players', m => { onlineCount = m.count; updateCount(); });
+    r.onMessage('move', m => {
+      const p = players[m.id];
+      if (p){ p.x = m.x; p.sy = m.y; p.mesh.position.set(m.x, 0, m.y); }
+    });
+    // Общий чат: нижний лог + вкладка "Общий чат" в панели
     r.onMessage('chat', m => {
-  // Только для общего чата
-  appendWorld(m.player, m.message);
-  pushPanelMsg('general', m.player, m.message, m.player === myName);
-});
-
-r.onMessage('agentMsg', m => {
-  // Только для личных сообщений агентам
-  pushPanelMsg(m.agentId, m.player, m.message, m.mine);
-  if (!m.mine && voiceEnabled) {
-    speak(AGENT_NAME_BY_ID[m.agentId] || '', m.message);
-  }
-});
-
-r.onMessage('bubble', m => {
-  showBubble(m.agentId, m.text);
-});
-
+      appendWorld(m.player, m.message);
+      pushPanelMsg('general', m.player, m.message, m.player === myName);
+    });
+    // Личный чат: ТОЛЬКО вкладка агента в панели. В нижний лог не пишем.
+    r.onMessage('agentMsg', m => {
+      pushPanelMsg(m.agentId, m.player, m.message, m.mine);
+      if (!m.mine) speak(AGENT_NAME_BY_ID[m.agentId] || '', m.message);
+    });
+    // Облачко над головой агента
+    r.onMessage('bubble', m => showBubble(m.agentId, m.text));
+  }).catch(e => setStatus('Ошибка подключения: ' + e.message));
+}
 
 // ====== Управление ======
 const keys = {};

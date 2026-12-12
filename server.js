@@ -108,10 +108,8 @@ class OfficeRoom extends Room {
 
   onCreate() {
     this.players = {};
-    // Кто кому когда последний раз здоровался: agentId -> sessionId -> время
-    this.greeted = {};
-    // Кулдаун ответов в общем чате: agentId -> sessionId -> время
-    this.chatCd = {};
+    this.greeted = {}; // кто кому когда последний раз здоровался: agentId -> sessionId -> время
+    this.chatCd = {};  // анти-спам общего чата: agentId|sessionId -> время
 
     this.onMessage('move', (client, data) => {
       const p = this.players[client.sessionId];
@@ -141,38 +139,34 @@ class OfficeRoom extends Room {
       }
     });
 
-    // Общий чат: ближайший агент подключается к беседе, ответ слышат все
+    // Общий чат: если рядом есть агент — он подключается к беседе
     this.onMessage('chat', (client, data) => {
       const p = this.players[client.sessionId];
       const text = String(data.message).slice(0, 200);
-      this.broadcast('chat', {
-        player: p ? p.name : 'Гость',
-        message: text
-      });
-      if (!p || !text) return;
+      this.broadcast('chat', { player: p ? p.name : 'Гость', message: text });
 
-      // Ищем ближайшего агента в радиусе 6 шагов
-      let best = null, bd = 6;
+      if (!p) return;
+
+      const now = Date.now();
+      let nearest = null, nd = 6; // радиус слышимости агента
       for (const agent of AGENTS) {
         const d = Math.hypot(p.x - agent.x, p.y - agent.y);
-        if (d < bd) { bd = d; best = agent; }
+        if (d < nd){ nd = d; nearest = agent; }
       }
-      if (!best) return;
+      if (!nearest) return;
 
-      // Анти-спам: не чаще раза в 8 секунд на пару агент+игрок
-      const now = Date.now();
-      if (!this.chatCd[best.id]) this.chatCd[best.id] = {};
-      const last = this.chatCd[best.id][client.sessionId] || 0;
-      if (now - last < 8000) return;
-      this.chatCd[best.id][client.sessionId] = now;
+      const key = nearest.id + '|' + client.sessionId;
+      const last = this.chatCd[key] || 0;
+      if (now - last < 8000) return; // не чаще раза в 8 секунд
+      this.chatCd[key] = now;
 
-      const hist = ensureMemory(best.id, client.sessionId);
-      const prompt = 'Сейчас общая беседа в офисе, тебя слышат все присутствующие. Игрок написал в общий чат: "' + text + '". Ответь коротко, 1-2 предложения, живо и по делу.';
-      askBrain(best, p.name, hist.slice(-12), prompt).then(reply => {
-        hist.push({ role: 'user', content: '(из общего чата) ' + text });
+      const hist = ensureMemory(nearest.id, client.sessionId);
+      hist.push({ role: 'user', content: '(из общего чата) ' + text });
+
+      askBrain(nearest, p.name, hist.slice(-12), text).then(reply => {
         hist.push({ role: 'assistant', content: reply });
         while (hist.length > 12) hist.shift();
-        this.broadcast('chat', { player: best.name, message: reply });
+        this.broadcast('chat', { player: nearest.name, message: reply });
       });
     });
 
@@ -183,12 +177,12 @@ class OfficeRoom extends Room {
       if (!agent || !p) return;
       const message = String(data.message).slice(0, 300);
 
-      // Эхо своего сообщения с пометкой
+      const hist = ensureMemory(agent.id, client.sessionId);
+      hist.push({ role: 'user', content: message });
+
       client.send('chat', { player: p.name + ' (-> ' + agent.name + ')', message: message });
 
-      const hist = ensureMemory(agent.id, client.sessionId);
       askBrain(agent, p.name, hist.slice(-12), message).then(reply => {
-        hist.push({ role: 'user', content: message });
         hist.push({ role: 'assistant', content: reply });
         while (hist.length > 12) hist.shift();
         client.send('chat', { player: agent.name, message: reply });
@@ -204,7 +198,6 @@ class OfficeRoom extends Room {
       x: 0, y: 3, color: color
     };
 
-    // Новичку — уже находящиеся люди и все агенты
     for (const [id, p] of Object.entries(this.players)) {
       if (id !== client.sessionId) {
         client.send('join', { id: id, name: p.name, x: p.x, y: p.y, color: p.color });
@@ -214,7 +207,6 @@ class OfficeRoom extends Room {
       client.send('join', { id: a.id, name: a.name, x: a.x, y: a.y, color: a.color });
     }
 
-    // Всем остальным — новичок
     this.broadcast('join', {
       id: client.sessionId,
       name: this.players[client.sessionId].name,
@@ -229,8 +221,7 @@ class OfficeRoom extends Room {
   onLeave(client) {
     delete this.players[client.sessionId];
     for (const aid of Object.keys(chatMemory)) delete chatMemory[aid][client.sessionId];
-    for (const aid of Object.keys(this.greeted)) delete this.greeted[aid][client.sessionId];
-    for (const aid of Object.keys(this.chatCd)) delete this.chatCd[aid][client.sessionId];
+    for (const aid of Object.keys(this.greeted || {})) delete this.greeted[aid][client.sessionId];
     this.broadcast('leave', { id: client.sessionId });
     this.broadcast('players', { count: Object.keys(this.players).length });
     console.log('Left:', client.sessionId);

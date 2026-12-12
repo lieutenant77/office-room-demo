@@ -15,7 +15,6 @@ function speak(agentName, text){
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'ru-RU';
   if (ruVoices.length){
-    // Ассистент и Менеджер говорят разными голосами, если их в системе несколько
     u.voice = ruVoices[agentName === 'Менеджер' ? Math.min(1, ruVoices.length - 1) : 0];
   }
   u.rate = 1.05;
@@ -32,22 +31,63 @@ function appendChat(name, text){
   div.textContent = name + ': ' + text;
   chatLog.appendChild(div);
   while (chatLog.children.length > 60) chatLog.removeChild(chatLog.firstChild);
-  chatLog.scrollTop = chatLog.scrollHeight;
   if (AGENT_NAMES[name]) speak(name, text);
 }
 
-// ================== Элементы ==================
+// ================== Подключение ==================
 const statusEl = document.getElementById('netStatus');
 const hintEl = document.getElementById('hint');
 const inputEl = document.getElementById('chatInput');
+
+let myName = '';
+let room = null;
+let me = null;
+let currentAgent = null;
+let onlineCount = 1;
+const players = {}; // id -> { name, x, sy, mesh }
+
+function setStatus(t){ statusEl.textContent = t; }
+function updateCount(){ setStatus('Подключено! В сети: ' + onlineCount); }
+
+// Экран входа
 const loginScreen = document.getElementById('loginScreen');
 const nameInput = document.getElementById('nameInput');
-const joinBtn = document.getElementById('joinBtn');
-const inputBar = document.getElementById('inputBar');
+const loginBtn = document.getElementById('loginBtn');
+nameInput.value = localStorage.getItem('officeName') || '';
 
-let myName = null;
+function connect(){
+  const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+  const client = new Colyseus.Client(proto + location.host);
 
-// ================== Сцена (создаётся сразу, показ после входа) ==================
+  client.joinOrCreate('office-room', { name: myName }).then(r => {
+    room = r;
+    r.onMessage('welcome', msg => {
+      me = msg.id;
+      addPlayer(me, myName, 0, 3, msg.color);
+      updateCount();
+    });
+    r.onMessage('join', m => {
+      if (!players[m.id]) addPlayer(m.id, m.name, m.x, m.y, m.color);
+    });
+    r.onMessage('leave', m => removePlayer(m.id));
+    r.onMessage('players', m => { onlineCount = m.count; updateCount(); });
+    r.onMessage('move', m => {
+      const p = players[m.id];
+      if (p){ p.x = m.x; p.sy = m.y; p.mesh.position.set(m.x, 0, m.y); }
+    });
+    r.onMessage('chat', msg => appendChat(msg.player, msg.message));
+  }).catch(e => setStatus('Ошибка подключения: ' + e.message));
+}
+
+loginBtn.onclick = () => {
+  myName = (nameInput.value.trim() || 'Гость').slice(0, 20);
+  localStorage.setItem('officeName', myName);
+  loginScreen.style.display = 'none';
+  connect();
+};
+nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') loginBtn.click(); });
+
+// ================== Сцена ==================
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x808a97);
 const camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 0.1, 100);
@@ -110,16 +150,6 @@ function label(text){
   return s;
 }
 
-// ================== Состояние игроков ==================
-const players = {}; // id -> { name, x, sy, mesh }
-let room = null;
-let me = null;
-let currentAgent = null;
-let onlineCount = 1;
-
-function setStatus(t){ statusEl.textContent = t; }
-function updateCount(){ setStatus('Подключено! В сети: ' + onlineCount); }
-
 function addPlayer(id, name, x, sy, color){
   if (players[id]) return;
   const mesh = makeCharacter(color);
@@ -136,48 +166,37 @@ function removePlayer(id){
   if (id === me) me = null;
 }
 
-// ================== Подключение по кнопке ==================
-function joinOffice(){
-  const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-  const client = new Colyseus.Client(proto + location.host);
+// ================== Камера ==================
+let camYaw = 0;      // поворот камеры вокруг персонажа (радианы)
+let camPitch = 0.55; // наклон (насколько высоко камера)
+let camDist = 8;     // расстояние до персонажа
+let dragging = false, lastPX = 0, lastPY = 0;
 
-  client.joinOrCreate('office-room', { name: myName }).then(r => {
-    room = r;
-    r.onMessage('welcome', msg => {
-      me = msg.id;
-      addPlayer(me, myName, 0, 3, msg.color);
-      loginScreen.style.display = 'none';
-      inputBar.style.display = 'flex';
-      updateCount();
-    });
-    r.onMessage('join', m => {
-      if (!players[m.id]) addPlayer(m.id, m.name, m.x, m.y, m.color);
-    });
-    r.onMessage('leave', m => removePlayer(m.id));
-    r.onMessage('players', m => { onlineCount = m.count; updateCount(); });
-    r.onMessage('move', m => {
-      const p = players[m.id];
-      if (p){ p.x = m.x; p.sy = m.y; p.mesh.position.set(m.x, 0, m.y); }
-    });
-    r.onMessage('chat', msg => appendChat(msg.player, msg.message));
-  }).catch(e => setStatus('Ошибка подключения: ' + e.message));
-}
-
-joinBtn.onclick = () => {
-  myName = (nameInput.value.trim() || 'Гость').slice(0, 20);
-  localStorage.setItem('officeName', myName);
-  nameInput.value = myName;
-  joinOffice();
-};
-nameInput.addEventListener('keydown', e => { if (e.key === 'Enter') joinBtn.onclick(); });
-
-// Подставим сохранённое имя
-const savedName = localStorage.getItem('officeName');
-if (savedName) nameInput.value = savedName;
+renderer.domElement.addEventListener('pointerdown', e => {
+  dragging = true; lastPX = e.clientX; lastPY = e.clientY;
+  try { renderer.domElement.setPointerCapture(e.pointerId); } catch(_) {}
+});
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  camYaw -= (e.clientX - lastPX) * 0.005;
+  camPitch = Math.max(0.2, Math.min(1.2, camPitch + (e.clientY - lastPY) * 0.003));
+  lastPX = e.clientX; lastPY = e.clientY;
+});
+addEventListener('pointerup', () => { dragging = false; });
+addEventListener('wheel', e => {
+  camDist = Math.max(3, Math.min(16, camDist + (e.deltaY > 0 ? 1 : -1)));
+}, { passive: true });
 
 // ================== Управление ==================
 const keys = {};
 let lastSent = 0;
+
+function endConversation(){
+  currentAgent = null;
+  inputEl.blur();
+  inputEl.value = '';
+  hintEl.classList.add('hidden');
+}
 
 function nearestAgent(){
   const mine = players[me];
@@ -192,10 +211,8 @@ function nearestAgent(){
 }
 
 document.addEventListener('keydown', e => {
-  if (document.activeElement === inputEl || document.activeElement === nameInput){
-    if (e.key === 'Escape'){ currentAgent = null; hintEl.classList.add('hidden'); inputEl.blur(); }
-    return;
-  }
+  if (e.code === 'Escape'){ endConversation(); return; }
+  if (document.activeElement === inputEl) return; // печатаем — двигаться не надо
   keys[e.code] = true;
   if (e.code === 'KeyE'){
     const agent = nearestAgent();
@@ -208,6 +225,7 @@ document.addEventListener('keydown', e => {
   }
 });
 document.addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
 function sendMessage(){
   const text = inputEl.value.trim();
@@ -243,11 +261,14 @@ function animate(t){
   if (mine){
     const speed = 0.08;
     let dx = 0, dz = 0;
-    if (keys['KeyW'] || keys['ArrowUp'])    dz -= speed;
-    if (keys['KeyS'] || keys['ArrowDown'])  dz += speed;
-    if (keys['KeyA'] || keys['ArrowLeft'])  dx -= speed;
-    if (keys['KeyD'] || keys['ArrowRight']) dx += speed;
-    if (dx || dz){
+    // Движение относительно камеры: W — вперёд от камеры
+    if (keys['KeyW'] || keys['ArrowUp'])   { dx += -Math.sin(camYaw); dz += -Math.cos(camYaw); }
+    if (keys['KeyS'] || keys['ArrowDown']) { dx +=  Math.sin(camYaw); dz +=  Math.cos(camYaw); }
+    if (keys['KeyA'] || keys['ArrowLeft']) { dx += -Math.cos(camYaw); dz +=  Math.sin(camYaw); }
+    if (keys['KeyD'] || keys['ArrowRight']){ dx +=  Math.cos(camYaw); dz += -Math.sin(camYaw); }
+    const len = Math.hypot(dx, dz);
+    if (len > 0){
+      dx = dx / len * speed; dz = dz / len * speed;
       mine.x  = Math.max(-14, Math.min(14, mine.x + dx));
       mine.sy = Math.max(-14, Math.min(14, mine.sy + dz));
       mine.mesh.position.set(mine.x, 0, mine.sy);
@@ -256,7 +277,12 @@ function animate(t){
         room.send('move', { x: mine.x, y: mine.sy });
       }
     }
-    camera.position.set(mine.x, 5.5, mine.sy + 7);
+    // Камера вращается вокруг персонажа
+    camera.position.set(
+      mine.x + Math.sin(camYaw) * camDist,
+      camDist * camPitch + 1.2,
+      mine.sy + Math.cos(camYaw) * camDist
+    );
     camera.lookAt(mine.x, 1, mine.sy);
     if (!currentAgent){
       const near = nearestAgent();

@@ -6,78 +6,41 @@
 <title>3D Офис</title>
 <style>
   html, body { margin:0; padding:0; height:100%; overflow:hidden; font-family:sans-serif; }
-  canvas { display:block; }
-  #netStatus {
-    position:fixed; top:12px; left:12px; z-index:10;
-    background:#1f7a34; color:#fff; padding:6px 12px; border-radius:6px; font-size:14px;
-  }
-  #chatLog {
-    position:fixed; bottom:70px; left:12px; z-index:10;
-    max-width:420px; max-height:220px; overflow-y:auto;
-  }
-  .chatline {
-    background:rgba(30,30,30,0.85); color:#eee;
-    padding:6px 10px; border-radius:6px; margin-top:5px; font-size:13px;
-    width:fit-content; max-width:420px;
-  }
-  #hint {
-    position:fixed; bottom:70px; left:50%; transform:translateX(-50%); z-index:10;
-    background:rgba(30,30,30,0.9); color:#ffd866;
-    padding:8px 14px; border-radius:6px; font-size:14px;
-  }
-  #hint.hidden { display:none; }
-  #inputBar {
-    position:fixed; bottom:0; left:0; right:0; z-index:10;
-    display:flex; gap:8px; padding:10px;
-    background:rgba(20,20,20,0.9);
-  }
-  #chatInput { flex:1; padding:10px; border-radius:6px; border:1px solid #555; font-size:15px; }
-  #sendBtn {
-    padding:10px 18px; border:none; border-radius:6px;
-    background:#1a7fd4; color:#fff; font-size:15px; cursor:pointer;
-  }
-  #voiceToggle {
-    padding:10px 14px; border:none; border-radius:6px;
-    background:#333; color:#fff; font-size:16px; cursor:pointer;
-  }
-  /* Экран входа */
+  canvas { display:block; touch-action:none; }
   #loginScreen {
-    position:fixed; inset:0; z-index:50;
-    background:#2c3e50; display:flex; flex-direction:column;
-    align-items:center; justify-content:center; gap:16px;
+    position:fixed; inset:0; z-index:20; background:#2b3138;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
   }
-  #loginScreen h1 { color:#fff; font-size:28px; margin:0; }
-  #nameInput {
-    padding:12px 16px; border-radius:8px; border:1px solid #555;
-    font-size:16px; width:260px;
-  }
-  #joinBtn {
-    padding:12px 32px; border:none; border-radius:8px;
-    background:#1a7fd4; color:#fff; font-size:17px; cursor:pointer;
-  }
+  #loginScreen h1 { color:#fff; font-weight:600; margin:0; font-size:24px; }
+  #nameInput { padding:10px 14px; border-radius:8px; border:1px solid #555; font-size:16px; width:240px; }
+  #loginBtn { padding:10px 24px; border:none; border-radius:8px; background:#1a7fd4; color:#fff; font-size:16px; cursor:pointer; }
+  #netStatus { position:fixed; top:12px; left:12px; z-index:10; background:#1f7a34; color:#fff; padding:6px 12px; border-radius:6px; font-size:14px; }
+  #chatLog { position:fixed; bottom:70px; left:12px; z-index:10; max-width:420px; max-height:220px; overflow-y:auto; }
+  .chatline { background:rgba(30,30,30,0.85); color:#eee; padding:6px 10px; border-radius:6px; margin-top:5px; font-size:13px; width:fit-content; max-width:420px; }
+  #hint { position:fixed; bottom:70px; left:50%; transform:translateX(-50%); z-index:10; background:rgba(30,30,30,0.9); color:#ffd866; padding:8px 14px; border-radius:6px; font-size:14px; }
+  #hint.hidden { display:none; }
+  #inputBar { position:fixed; bottom:0; left:0; right:0; z-index:10; display:flex; gap:8px; padding:10px; background:rgba(20,20,20,0.9); }
+  #chatInput { flex:1; padding:10px; border-radius:6px; border:1px solid #555; font-size:15px; }
+  #sendBtn { padding:10px 18px; border:none; border-radius:6px; background:#1a7fd4; color:#fff; font-size:15px; cursor:pointer; }
+  #voiceToggle { padding:10px 14px; border:none; border-radius:6px; background:#333; color:#fff; font-size:16px; cursor:pointer; }
 </style>
 </head>
 <body>
-
-<!-- Экран входа -->
 <div id="loginScreen">
   <h1>Как вас зовут?</h1>
-  <input id="nameInput" placeholder="Ваше имя" maxlength="20">
-  <button id="joinBtn">Войти в офис</button>
+  <input id="nameInput" placeholder="Ваше имя" maxlength="20" autocomplete="off">
+  <button id="loginBtn">Войти в офис</button>
 </div>
-
-<!-- Игровой интерфейс (появляется после входа) -->
-<div id="netStatus">Подключаюсь...</div>
+<div id="netStatus">Подключение...</div>
 <div id="chatLog"></div>
 <div id="hint" class="hidden"></div>
-<div id="inputBar" style="display:none;">
+<div id="inputBar">
   <button id="voiceToggle" title="Голос агентов вкл/выкл">🔊</button>
   <input id="chatInput" placeholder="Сообщение..." autocomplete="off">
   <button id="sendBtn">Отправить</button>
 </div>
-
-<script src="/colyseus.js"></script>
 <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>
-<script src="/main.js"></script>
+<script src="colyseus.js"></script>
+<script src="main.js"></script>
 </body>
 </html>

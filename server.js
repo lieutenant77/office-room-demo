@@ -8,8 +8,13 @@ app.use(express.static('public'));
 const httpServer = http.createServer(app);
 const gameServer = new GameServer({ server: httpServer });
 
-const MODEL = 'llama3.1';
-const OLLAMA_URL = 'http://localhost:11434/api/chat';
+// ====== Настройки мозга (можно переопределять переменными окружения) ======
+// BRAIN_MODE: 'ollama' (локальный/туннель) или 'openai' (облачный API)
+const BRAIN_MODE  = process.env.BRAIN_MODE  || 'ollama';
+const OLLAMA_URL  = process.env.OLLAMA_URL  || 'http://localhost:11434/api/chat';
+const MODEL       = process.env.MODEL       || 'llama3.1';
+const OPENAI_URL  = process.env.OPENAI_URL  || 'https://api.groq.com/openai/v1/chat/completions';
+const API_KEY     = process.env.API_KEY     || '';
 
 // ====== Агенты офиса ======
 const AGENTS = [
@@ -18,14 +23,14 @@ const AGENTS = [
     name: 'Ассистент',
     color: '#2ecc71',
     x: -4, y: -2.6,
-    system: 'Ты Ассистент — дружелюбный ИИ-сотрудник в 3D-офисе. Отвечай коротко, 1-2 предложения, на русском языке. Обращайся к собеседнику по имени.'
+    system: 'Ты Ассистент — дружелюбный ИИ-сотрудник в 3D-офисе. Отвечай коротко, 1-2 предложения, на русском языке. Обращайся к собеседнику по имени. Если спрашивают о чужих разговорах — честно скажи, что не в курсе.'
   },
   {
     id: 'agent-manager',
     name: 'Менеджер',
     color: '#e67e22',
     x: 4, y: -2.6,
-    system: 'Ты Менеджер — деловой ИИ-сотрудник в 3D-офисе, помогаешь с планированием и задачами. Отвечай коротко, 1-2 предложения, на русском языке, по существу.'
+    system: 'Ты Менеджер — деловой ИИ-сотрудник в 3D-офисе, помогаешь с планированием и задачами. Отвечай коротко, 1-2 предложения, на русском языке, по существу. Если спрашивают о чужих разговорах — честно скажи, что не в курсе.'
   }
 ];
 const AGENT_MAP = {};
@@ -34,14 +39,41 @@ AGENTS.forEach(a => { AGENT_MAP[a.id] = a; });
 // Память разговоров: agentId -> sessionId игрока -> реплики
 const chatMemory = {};
 
-function askOllama(agent, playerName, history, message) {
+// ====== Запрос к мозгу ======
+function buildMessages(agent, playerName, history, message) {
   const messages = [{
     role: 'system',
     content: agent.system + ' Собеседника зовут ' + playerName + '.'
   }];
   for (const h of history) messages.push(h);
   messages.push({ role: 'user', content: message });
+  return messages;
+}
 
+function askBrain(agent, playerName, history, message) {
+  const messages = buildMessages(agent, playerName, history, message);
+
+  if (BRAIN_MODE === 'openai') {
+    if (!API_KEY) return Promise.resolve('Мозг не настроен: не задан API_KEY.');
+    return fetch(OPENAI_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + API_KEY
+      },
+      body: JSON.stringify({ model: MODEL, messages: messages, max_tokens: 150 })
+    })
+      .then(res => res.json())
+      .then(json => {
+        const text = (json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content)
+          ? json.choices[0].message.content
+          : 'Не получил ответа от мозга.';
+        return text.trim();
+      })
+      .catch(() => 'Мозг не отвечает (проверьте API_KEY и MODEL).');
+  }
+
+  // Режим ollama (локально или через туннель)
   return fetch(OLLAMA_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -93,9 +125,9 @@ class OfficeRoom extends Room {
       hist.push({ role: 'user', content: message });
 
       // Эхо своего сообщения с пометкой
-      client.send('chat', { player: p.name + ' (→ ' + agent.name + ')', message: message });
+      client.send('chat', { player: p.name + ' (-> ' + agent.name + ')', message: message });
 
-      askOllama(agent, p.name, hist.slice(-12), message).then(reply => {
+      askBrain(agent, p.name, hist.slice(-12), message).then(reply => {
         hist.push({ role: 'assistant', content: reply });
         while (hist.length > 12) hist.shift();
         client.send('chat', { player: agent.name, message: reply });
@@ -148,4 +180,5 @@ const port = process.env.PORT || 3000;
 httpServer.listen(port, () => {
   console.log('Server running on port ' + port);
   console.log('Agents: ' + AGENTS.map(a => a.name + ' (' + a.x + ',' + a.y + ')').join(', '));
+  console.log('Brain mode: ' + BRAIN_MODE + ', model: ' + MODEL);
 });

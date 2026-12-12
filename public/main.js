@@ -1,6 +1,9 @@
+// ====== OFFICE CLIENT v5 ======
+console.log('OFFICE CLIENT v5: Private chats, bubbles, auto-routing');
+
 // ====== Голос агентов ======
 let voiceEnabled = true;
-let ruVoices = [];
+let ruVoices = ;
 function loadVoices(){
   if (!window.speechSynthesis) return;
   ruVoices = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith('ru'));
@@ -160,7 +163,7 @@ wall2.position.set(-15, 1.5, 0); scene.add(wall2);
 
 [[-8,-6],[0,-6],[8,-6],[-4,0],[4,0]].forEach(pair => {
   const t = new THREE.Mesh(new THREE.BoxGeometry(3, 1.2, 1.5), new THREE.MeshLambertMaterial({ color: 0xb07a3f }));
-  t.position.set(pair[0], 0.6, pair[1]); scene.add(t);
+  t.position.set(pair, 0.6, pair); scene.add(t);
 });
 
 // Рабочая станция
@@ -216,7 +219,7 @@ function makeBubbleSprite(text){
   const font = '26px sans-serif';
   probe.font = font;
   const words = String(text).split(/\s+/);
-  const lines = []; let line = '';
+  const lines = ; let line = '';
   for (const w of words){
     const test = line ? line + ' ' + w : w;
     if (probe.measureText(test).width > 380 && line){ lines.push(line); line = w; }

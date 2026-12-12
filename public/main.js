@@ -1,9 +1,9 @@
-// ====== OFFICE CLIENT v5 ======
-console.log('OFFICE CLIENT v5: Private chats, bubbles, auto-routing');
+// ====== OFFICE CLIENT v6 ======
+console.log('OFFICE CLIENT v6');
 
 // ====== Голос агентов ======
 let voiceEnabled = true;
-let ruVoices = ;
+let ruVoices = [];
 function loadVoices(){
   if (!window.speechSynthesis) return;
   ruVoices = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith('ru'));
@@ -47,7 +47,7 @@ const players = {};
 function setStatus(t){ statusEl.textContent = t; }
 function updateCount(){ setStatus('Подключено! В сети: ' + onlineCount); }
 
-// Нижний лог — ТОЛЬКО общий чат. Личные сообщения агентов сюда не попадают.
+// Нижний лог — ТОЛЬКО общий чат
 function appendWorld(name, text){
   const div = document.createElement('div');
   div.className = 'chatline';
@@ -105,7 +105,7 @@ function sendFromPanel(){
 document.getElementById('pcSend').onclick = sendFromPanel;
 pcInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendFromPanel(); });
 
-// Нижняя строка: если стоим рядом с агентом (или уже говорим с ним) — личный чат, иначе общий
+// Нижняя строка: рядом агент — личный чат, никого рядом — общий
 function sendFromBar(){
   const text = inputEl.value.trim();
   if (!text || !room) return;
@@ -163,7 +163,7 @@ wall2.position.set(-15, 1.5, 0); scene.add(wall2);
 
 [[-8,-6],[0,-6],[8,-6],[-4,0],[4,0]].forEach(pair => {
   const t = new THREE.Mesh(new THREE.BoxGeometry(3, 1.2, 1.5), new THREE.MeshLambertMaterial({ color: 0xb07a3f }));
-  t.position.set(pair, 0.6, pair); scene.add(t);
+  t.position.set(pair[0], 0.6, pair[1]); scene.add(t);
 });
 
 // Рабочая станция
@@ -219,7 +219,7 @@ function makeBubbleSprite(text){
   const font = '26px sans-serif';
   probe.font = font;
   const words = String(text).split(/\s+/);
-  const lines = ; let line = '';
+  const lines = []; let line = '';
   for (const w of words){
     const test = line ? line + ' ' + w : w;
     if (probe.measureText(test).width > 380 && line){ lines.push(line); line = w; }
@@ -280,17 +280,14 @@ function connect(){
       const p = players[m.id];
       if (p){ p.x = m.x; p.sy = m.y; p.mesh.position.set(m.x, 0, m.y); }
     });
-    // Общий чат: нижний лог + вкладка в панели
     r.onMessage('chat', m => {
       appendWorld(m.player, m.message);
       pushPanelMsg('general', m.player, m.message, m.player === myName);
     });
-    // Личный чат: ТОЛЬКО в личную вкладку агента
     r.onMessage('agentMsg', m => {
       pushPanelMsg(m.agentId, m.player, m.message, m.mine);
       if (!m.mine) speak(AGENT_NAME_BY_ID[m.agentId] || '', m.message);
     });
-    // Облачко над головой (и у агентов, и у игроков)
     r.onMessage('bubble', m => showBubble(m.id, m.text));
   }).catch(e => setStatus('Ошибка подключения: ' + e.message));
 }
@@ -388,7 +385,6 @@ function animate(t){
     camLook.lerp(new THREE.Vector3(mine.x, 1, mine.sy), 0.15);
     camera.lookAt(camLook);
     if (currentAgent){
-      // Ушли от агента — разговор закончился
       const ag = nearestAgent();
       if (!ag || ag.name !== currentAgent){
         currentAgent = null;

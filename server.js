@@ -1,6 +1,3 @@
-// ====== OFFICE SERVER v5 ======
-console.log('OFFICE SERVER v5: Private chats, bubbles, clean logic');
-
 const express = require('express');
 const http = require('http');
 const { Server: GameServer, Room } = require('colyseus');
@@ -10,7 +7,8 @@ app.use(express.static('public'));
 const httpServer = http.createServer(app);
 const gameServer = new GameServer({ server: httpServer });
 
-// ====== Настройки мозга ======
+console.log('OFFICE SERVER v6');
+
 const BRAIN_MODE = process.env.BRAIN_MODE || 'ollama';
 const OLLAMA_URL = process.env.OLLAMA_URL || 'http://localhost:11434/api/chat';
 const MODEL      = process.env.MODEL      || 'llama3.1';
@@ -19,146 +17,165 @@ const API_KEY    = process.env.API_KEY    || '';
 const AUTH_SCHEME    = process.env.AUTH_SCHEME    || 'Bearer';
 const OPENAI_PROJECT = process.env.OPENAI_PROJECT || '';
 
-// ====== Агенты ======
 const AGENTS = [
   { id:'agent-assistant', name:'Ассистент', color:'#2ecc71', x:-4, y:-2.6,
     system:'Ты Ассистент — дружелюбный ИИ-сотрудник в 3D-офисе. Отвечай коротко, 1-2 предложения, на русском языке. Обращайся к собеседнику по имени. Если спрашивают о чужих разговорах — честно скажи, что не в курсе.' },
   { id:'agent-manager', name:'Менеджер', color:'#e67e22', x:4, y:-2.6,
-    system:'Ты Менеджер — деловой ИИ-сотрудник в 3D-офисе, помогаешь с планированием и задачами. Отвечай коротко, 1-2 предложения, на русском языке, по существу. Если спрашивают о чужих разговорах — честно скажи, что не видишь чужих переписок.' }
+    system:'Ты Менеджер — деловой ИИ-сотрудник в 3D-офисе, помогаешь с планированием и задачами. Отвечай коротко, 1-2 предложения, на русском языке, по существу. Если спрашивают о чужих разговорах — честно скажи, что не в курсе.' }
 ];
+const AGENT_MAP = {}; AGENTS.forEach(a => { AGENT_MAP[a.id] = a; });
+const NAME_TO_AGENT = {}; AGENTS.forEach(a => { NAME_TO_AGENT[a.name] = a.id; });
 
-// ====== Комната ======
+const chatMemory = {};
+function ensureMemory(agentId, sessionId) {
+  if (!chatMemory[agentId]) chatMemory[agentId] = {};
+  if (!chatMemory[agentId][sessionId]) chatMemory[agentId][sessionId] = [];
+  return chatMemory[agentId][sessionId];
+}
+
+function buildMessages(agent, playerName, history, message) {
+  const messages = [{ role:'system', content: agent.system + ' Собеседника зовут ' + playerName + '.' }];
+  for (const h of history) messages.push(h);
+  messages.push({ role:'user', content: message });
+  return messages;
+}
+
+function askBrain(agent, playerName, history, message) {
+  const messages = buildMessages(agent, playerName, history, message);
+  if (BRAIN_MODE === 'openai') {
+    if (!API_KEY) return Promise.resolve('Мозг не настроен: не задан API_KEY.');
+    const headers = { 'Content-Type':'application/json', 'Authorization': AUTH_SCHEME + ' ' + API_KEY };
+    if (OPENAI_PROJECT) headers['OpenAI-Project'] = OPENAI_PROJECT;
+    return fetch(OPENAI_URL, { method:'POST', headers: headers,
+      body: JSON.stringify({ model: MODEL, messages: messages, max_tokens: 150 }) })
+      .then(res => res.json())
+      .then(json => {
+        if (!json.choices || !json.choices[0] || !json.choices[0].message) {
+          console.error('Brain error:', JSON.stringify(json).slice(0, 500));
+          return 'Не получил ответа от мозга.';
+        }
+        return json.choices[0].message.content.trim();
+      })
+      .catch(err => { console.error('Brain request failed:', err.message || err); return 'Мозг не отвечает (проверьте API_KEY и MODEL).'; });
+  }
+  return fetch(OLLAMA_URL, { method:'POST', headers:{ 'Content-Type':'application/json' },
+    body: JSON.stringify({ model: MODEL, messages: messages, stream: false }) })
+    .then(res => res.json())
+    .then(json => (json.message && json.message.content) ? json.message.content.trim() : 'Не получил ответа от мозга.')
+    .catch(() => 'Не могу подключиться к мозгу (Ollama не запущена?).');
+}
+
 class OfficeRoom extends Room {
-  async onCreate(options) {
-    this.setState({ players: {} });
-    this.setSimulationInterval(this.update.bind(this), 1000);
-    
-    // Создаем агентов
-    AGENTS.forEach(a => {
-      this.state.players[a.id] = { id: a.id, name: a.name, x: a.x, y: a.y, color: a.color };
-    });
+  maxClients = 20;
 
-    // Обработчик общего чата
-    this.onMessage('chat', async (client, message) => {
-      const player = this.clients.find(c => c.sessionId === client.sessionId);
-      if (!player) return;
-      const name = player.sessionId === this.ownerID ? 'Вы' : player.sessionId.substring(0, 6);
-      this.broadcast('chat', { player: name, message: message.message });
-    });
-
-    // Обработчик личного чата с агентом
-    this.onMessage('agentChat', async (client, message) => {
-      const player = this.clients.find(c => c.sessionId === client.sessionId);
-      if (!player) return;
-      
-      const agent = AGENTS.find(a => a.id === message.agentId);
-      if (!agent) return;
-
-      const name = player.sessionId === this.ownerID ? 'Вы' : player.sessionId.substring(0, 6);
-      const userText = message.message;
-
-      // 1. Отправляем сообщение пользователя в личную вкладку агента
-      this.broadcast('agentMsg', { 
-        agentId: agent.id, 
-        player: name, 
-        message: userText, 
-        mine: player.sessionId === this.ownerID 
-      });
-
-      // 2. Показываем облачко над головой игрока (все видят)
-      this.broadcast('bubble', { id: player.sessionId, text: userText });
-
-      // 3. Генерируем ответ агента
-      try {
-        const response = await this.askAgent(agent, userText, name);
-        
-        // 4. Отправляем ответ в личную вкладку
-        this.broadcast('agentMsg', { 
-          agentId: agent.id, 
-          player: agent.name, 
-          message: response, 
-          mine: false 
-        });
-
-        // 5. Показываем облачко над головой агента (все видят)
-        this.broadcast('bubble', { id: agent.id, text: response });
-
-      } catch (e) {
-        console.error('Agent error:', e);
-        this.broadcast('agentMsg', { 
-          agentId: agent.id, 
-          player: agent.name, 
-          message: 'Извините, сейчас не могу ответить.', 
-          mine: false 
-        });
-      }
-    });
+  onCreate() {
+    this.players = {};
+    this.greeted = {};
+    this.lastGeneralReply = {};
 
     this.onMessage('move', (client, data) => {
-      const player = this.clients.find(c => c.sessionId === client.sessionId);
-      if (player) {
-        this.state.players[player.sessionId].x = data.x;
-        this.state.players[player.sessionId].y = data.y;
+      const p = this.players[client.sessionId];
+      if (!p) return;
+      p.x = data.x; p.y = data.y;
+      this.broadcast('move', { id: client.sessionId, x: data.x, y: data.y }, { except: client });
+
+      const now = Date.now();
+      for (const agent of AGENTS) {
+        if (Math.hypot(p.x - agent.x, p.y - agent.y) > 2.5) continue;
+        if (!this.greeted[agent.id]) this.greeted[agent.id] = {};
+        const last = this.greeted[agent.id][client.sessionId] || 0;
+        if (now - last < 60000) continue;
+        this.greeted[agent.id][client.sessionId] = now;
+
+        const hist = ensureMemory(agent.id, client.sessionId);
+        const prompt = 'Игрок ' + p.name + ' только что подошёл к тебе в офисе. Поприветствуй его первым: одно короткое живое предложение, по-дружески, без дежурных вопросов.';
+        askBrain(agent, p.name, hist.slice(-12), prompt).then(reply => {
+          hist.push({ role:'user', content:'(подошёл игрок ' + p.name + ')' });
+          hist.push({ role:'assistant', content: reply });
+          while (hist.length > 12) hist.shift();
+          client.send('agentMsg', { agentId: agent.id, player: agent.name, message: reply, mine: false });
+          this.broadcast('bubble', { id: agent.id, text: reply });
+        });
       }
     });
-  }
 
-  async askAgent(agent, prompt, userName) {
-    if (BRAIN_MODE === 'ollama') {
-      const res = await fetch(OLLAMA_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: MODEL,
-          messages: [
-            { role: 'system', content: agent.system },
-            { role: 'user', content: `Пользователь ${userName} спрашивает: ${prompt}` }
-          ],
-          stream: false
-        })
-      });
-      const data = await res.json();
-      return data.message.content;
-    } else {
-      const res = await fetch(OPENAI_URL, {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `${AUTH_SCHEME} ${API_KEY}`
-        },
-        body: JSON.stringify({
-          model: MODEL,
-          messages: [
-            { role: 'system', content: agent.system },
-            { role: 'user', content: `Пользователь ${userName} спрашивает: ${prompt}` }
-          ]
-        })
-      });
-      const data = await res.json();
-      return data.choices.message.content;
-    }
-  }
+    this.onMessage('chat', (client, data) => {
+      const p = this.players[client.sessionId];
+      const message = String(data.message || '').slice(0, 200);
+      if (!message.trim()) return;
+      this.broadcast('chat', { player: p ? p.name : 'Гость', message: message });
 
-  update(deltaTime) {
-    const count = Object.keys(this.state.players).length;
-    this.broadcast('players', { count: count });
+      const now = Date.now();
+      let best = null, bd = 6;
+      for (const agent of AGENTS) {
+        const dist = Math.hypot((p ? p.x : 0) - agent.x, (p ? p.y : 3) - agent.y);
+        if (dist < bd) { bd = dist; best = agent; }
+      }
+      if (!best) return;
+      const lastReply = this.lastGeneralReply[client.sessionId] || 0;
+      if (now - lastReply < 8000) return;
+      this.lastGeneralReply[client.sessionId] = now;
+
+      const hist = ensureMemory(best.id, client.sessionId);
+      askBrain(best, p ? p.name : 'Гость', hist.slice(-12), message).then(reply => {
+        hist.push({ role:'user', content: message + ' (из общего чата)' });
+        hist.push({ role:'assistant', content: reply });
+        while (hist.length > 12) hist.shift();
+        this.broadcast('chat', { player: best.name, message: reply });
+      });
+    });
+
+    this.onMessage('agentChat', (client, data) => {
+      const agent = AGENT_MAP[data.agentId] || AGENT_MAP[NAME_TO_AGENT[data.agentId]];
+      const p = this.players[client.sessionId];
+      if (!agent || !p) return;
+      const message = String(data.message || '').slice(0, 300);
+
+      this.broadcast('bubble', { id: client.sessionId, text: message });
+
+      const hist = ensureMemory(agent.id, client.sessionId);
+      askBrain(agent, p.name, hist.slice(-12), message).then(reply => {
+        hist.push({ role:'user', content: message });
+        hist.push({ role:'assistant', content: reply });
+        while (hist.length > 12) hist.shift();
+        client.send('agentMsg', { agentId: agent.id, player: p.name, message: message, mine: true });
+        client.send('agentMsg', { agentId: agent.id, player: agent.name, message: reply, mine: false });
+        this.broadcast('bubble', { id: agent.id, text: reply });
+      });
+    });
   }
 
   onJoin(client, options) {
-    const color = `hsl(\${Math.random() * 360}, 70%, 50%)`;
-    const player = { id: client.sessionId, name: options.name || 'Гость', x: 0, y: 3, color: color };
-    this.state.players[client.sessionId] = player;
-    this.send(client.sessionId, 'welcome', player);
-    this.broadcast('join', player);
+    const color = '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0');
+    this.players[client.sessionId] = {
+      name: String(options.name || 'Гость').slice(0, 20), x: 0, y: 3, color: color
+    };
+    for (const [id, p] of Object.entries(this.players)) {
+      if (id !== client.sessionId) client.send('join', { id: id, name: p.name, x: p.x, y: p.y, color: p.color });
+    }
+    for (const a of AGENTS) client.send('join', { id: a.id, name: a.name, x: a.x, y: a.y, color: a.color });
+    this.broadcast('join', { id: client.sessionId, name: this.players[client.sessionId].name, x: 0, y: 3, color: color }, { except: client });
+    client.send('welcome', { id: client.sessionId, color: color });
+    this.broadcast('players', { count: Object.keys(this.players).length });
+    console.log('Joined:', client.sessionId, '| color:', color);
   }
 
-  onLeave(client, reason) {
+  onLeave(client) {
+    delete this.players[client.sessionId];
+    for (const aid of Object.keys(chatMemory)) delete chatMemory[aid][client.sessionId];
+    for (const aid of Object.keys(this.greeted)) delete this.greeted[aid][client.sessionId];
+    delete this.lastGeneralReply[client.sessionId];
     this.broadcast('leave', { id: client.sessionId });
-    delete this.state.players[client.sessionId];
+    this.broadcast('players', { count: Object.keys(this.players).length });
+    console.log('Left:', client.sessionId);
   }
 }
 
 gameServer.define('office-room', OfficeRoom);
 
-httpServer.listen(process.env.PORT || 3000);
-console.log('Server started on port', process.env.PORT || 3000);
+const port = process.env.PORT || 3000;
+httpServer.listen(port, () => {
+  console.log('Server running on port ' + port);
+  console.log('Agents: ' + AGENTS.map(a => a.name + ' (' + a.x + ',' + a.y + ')').join(', '));
+  console.log('Brain mode: ' + BRAIN_MODE + ', model: ' + MODEL);
+});

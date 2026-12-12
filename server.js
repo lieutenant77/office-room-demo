@@ -126,7 +126,7 @@ class OfficeRoom extends Room {
       });
     });
 
-    // Личный чат: эхо и ответ уходят только отправителю
+    // Личный чат: эхо и ответ уходят ТОЛЬКО отправителю, плюс облачко над головой агента
     this.onMessage('agentChat', (client, data) => {
       const agent = AGENT_MAP[data.agentId] || AGENT_MAP[NAME_TO_AGENT[data.agentId]];
       const p = this.players[client.sessionId];

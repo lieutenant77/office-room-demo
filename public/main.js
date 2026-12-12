@@ -102,10 +102,12 @@ function sendFromPanel(){
 document.getElementById('pcSend').onclick = sendFromPanel;
 pcInput.addEventListener('keydown', e => { if (e.key === 'Enter') sendFromPanel(); });
 
+// Нижняя строка: если стоим рядом с агентом (или уже в разговоре с ним) — личный чат, иначе общий
 function sendFromBar(){
   const text = inputEl.value.trim();
   if (!text || !room) return;
-  if (currentAgent) room.send('agentChat', { agentId: AGENT_ID_BY_NAME[currentAgent], message: text.slice(0, 300) });
+  const agent = currentAgent ? { name: currentAgent } : nearestAgent();
+  if (agent) room.send('agentChat', { agentId: AGENT_ID_BY_NAME[agent.name], message: text.slice(0, 300) });
   else room.send('chat', { message: text.slice(0, 200) });
   inputEl.value = '';
 }
@@ -275,17 +277,16 @@ function connect(){
       const p = players[m.id];
       if (p){ p.x = m.x; p.sy = m.y; p.mesh.position.set(m.x, 0, m.y); }
     });
-    // Общий чат: нижний лог + вкладка "Общий чат" в панели
+    // Общий чат: нижний лог + вкладка в панели (клиент ничего не рисует при отправке)
     r.onMessage('chat', m => {
       appendWorld(m.player, m.message);
       pushPanelMsg('general', m.player, m.message, m.player === myName);
     });
-    // Личный чат: ТОЛЬКО вкладка агента в панели. В нижний лог не пишем.
+    // Личный чат: ТОЛЬКО в личной вкладке. В нижний лог не пишем.
     r.onMessage('agentMsg', m => {
       pushPanelMsg(m.agentId, m.player, m.message, m.mine);
       if (!m.mine) speak(AGENT_NAME_BY_ID[m.agentId] || '', m.message);
     });
-    // Облачко над головой агента
     r.onMessage('bubble', m => showBubble(m.agentId, m.text));
   }).catch(e => setStatus('Ошибка подключения: ' + e.message));
 }

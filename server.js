@@ -73,12 +73,16 @@ function askBrain(agent, playerName, history, message) {
     })
       .then(res => res.json())
       .then(json => {
-        const text = (json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content)
-          ? json.choices[0].message.content
-          : 'Не получил ответа от мозга.';
-        return text.trim();
-      })
-      .catch(() => 'Мозг не отвечает (проверьте API_KEY и MODEL).');
+  if (!json.choices || !json.choices[0] || !json.choices[0].message) {
+    console.error('Brain error:', JSON.stringify(json).slice(0, 500));
+    return 'Не получил ответа от мозга.';
+  }
+  return json.choices[0].message.content.trim();
+})
+.catch(err => {
+  console.error('Brain request failed:', err.message || err);
+  return 'Мозг не отвечает (проверьте API_KEY и MODEL).';
+});
   }
 
   // Режим ollama (локально или через туннель)
